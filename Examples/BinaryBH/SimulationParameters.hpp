@@ -87,14 +87,18 @@ class SimulationParameters : public SimulationParametersBase
 
         // BH spin and momenta
         std::array<double, CH_SPACEDIM> spin_minus, spin_plus;
-        pp.load("TP_momentum_minus", bh1_params.momentum);
-        pp.load("TP_momentum_plus", bh2_params.momentum);
+        // pp.load("TP_momentum_minus", bh1_params.momentum);
+        // pp.load("TP_momentum_plus", bh2_params.momentum);
+        pp.load("TP_momentum_plus", bh1_params.momentum);
+        pp.load("TP_momentum_minus", bh2_params.momentum);
         pp.load("TP_spin_plus", spin_plus);
         pp.load("TP_spin_minus", spin_minus);
         FOR(i)
         {
-            tp_params.par_P_minus[i] = bh1_params.momentum[i];
-            tp_params.par_P_plus[i] = bh2_params.momentum[i];
+            // tp_params.par_P_minus[i] = bh1_params.momentum[i];
+            // tp_params.par_P_plus[i] = bh2_params.momentum[i];
+            tp_params.par_P_plus[i] = bh1_params.momentum[i];
+            tp_params.par_P_minus[i] = bh2_params.momentum[i];
             tp_params.par_S_minus[i] = spin_minus[i];
             tp_params.par_S_plus[i] = spin_plus[i];
         }
@@ -157,15 +161,44 @@ class SimulationParameters : public SimulationParametersBase
         // BH positions
         pp.load("TP_offset_minus", tp_offset_minus);
         pp.load("TP_offset_plus", tp_offset_plus);
-        bh1_params.center = center;
-        bh2_params.center = center;
-        bh1_params.center[0] += tp_offset_minus;
-        bh2_params.center[0] += tp_offset_plus;
-        double center_offset_x = 0.5 * (tp_offset_plus + tp_offset_minus);
-        tp_params.center_offset[0] = center_offset_x;
-        // par_b is half the distance between BH_minus and BH_plus
-        tp_params.par_b = 0.5 * (tp_offset_plus - tp_offset_minus);
+        // Fix the swap axis
         pp.load("TP_swap_xz", tp_params.swap_xz, false);
+        if (tp_params.swap_xz == true){
+            bh1_params.center = center;
+            bh2_params.center = center;
+            // bh1_params.center[2] += tp_offset_minus;
+            // bh2_params.center[2] += tp_offset_plus;
+            bh1_params.center[2] += tp_offset_plus;
+            bh2_params.center[2] += tp_offset_minus;
+            
+            double center_offset_z = 0.5 * (tp_offset_plus + tp_offset_minus);
+            tp_params.center_offset[2] = center_offset_z;
+            // par_b is half the distance between BH_minus and BH_plus
+            tp_params.par_b = 0.5 * (tp_offset_plus - tp_offset_minus);
+        }
+        else {
+            bh1_params.center = center;
+            bh2_params.center = center;
+            // bh1_params.center[0] += tp_offset_minus;
+            // bh2_params.center[0] += tp_offset_plus;
+            bh1_params.center[0] += tp_offset_plus;
+            bh2_params.center[0] += tp_offset_minus;
+            
+            double center_offset_x = 0.5 * (tp_offset_plus + tp_offset_minus);
+            tp_params.center_offset[0] = center_offset_x;
+            // par_b is half the distance between BH_minus and BH_plus
+            tp_params.par_b = 0.5 * (tp_offset_plus - tp_offset_minus);
+        }
+
+        // bh1_params.center = center;
+        // bh2_params.center = center;
+        // bh1_params.center[0] += tp_offset_minus;
+        // bh2_params.center[0] += tp_offset_plus;
+        // double center_offset_x = 0.5 * (tp_offset_plus + tp_offset_minus);
+        // tp_params.center_offset[0] = center_offset_x;
+        // // par_b is half the distance between BH_minus and BH_plus
+        // tp_params.par_b = 0.5 * (tp_offset_plus - tp_offset_minus);
+        // pp.load("TP_swap_xz", tp_params.swap_xz, false);
 
         // Debug output
         pp.load("TP_do_residuum_debug_output",

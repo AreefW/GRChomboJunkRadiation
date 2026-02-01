@@ -23,6 +23,9 @@
 #include "Weyl4.hpp"
 #include "WeylExtraction.hpp"
 
+// CustomExtraction
+#include "CustomExtraction.hpp"
+
 // Things to do during the advance step after RK4 steps
 void BinaryBHLevel::specificAdvance()
 {
@@ -61,6 +64,82 @@ void BinaryBHLevel::initialData()
 #endif
 }
 
+// Things to do when restarting from a checkpoint file
+void BinaryBHLevel::postRestart()
+{
+    // only want to do this on the first restart and also every restart
+    // if (m_time == 0.0)
+    // {
+    //     pout() << "BinaryBHLevel::postRestart filling all ghosts at time "
+    //            << m_time << " on level " << m_level << endl;
+    //     fillAllGhosts();
+    // }
+
+    // On restart calculate the constraints on every level
+    // fillAllGhosts();
+    // Potential potential(m_p.potential_params);
+    // ScalarFieldWithPotential scalar_field(potential);
+    // BoxLoops::loop(
+    //     MatterConstraints<ScalarFieldWithPotential>(
+    //         scalar_field, m_dx, m_p.G_Newton, c_Ham, Interval(c_Mom, c_Mom)),
+    //     m_state_new, m_state_diagnostics, EXCLUDE_GHOST_CELLS);
+
+    // // Set up the compute class for the BinaryBH initial data
+    // BinaryBH binary(m_p.bh1_params, m_p.bh2_params, m_dx);
+
+    // // First set everything to zero (to avoid undefinded values in constraints)
+    // // then calculate initial data
+    // BoxLoops::loop(make_compute_pack(SetValue(0.)), m_state_new,
+    //                m_state_new, INCLUDE_GHOST_CELLS);
+
+    fillAllGhosts();
+
+    if (m_p.nan_check)
+        BoxLoops::loop(
+            NanCheck(m_dx, m_p.center, "NaNCheck in postRestart"),
+            m_state_new, m_state_new, INCLUDE_GHOST_CELLS, disable_simd());
+
+    BoxLoops::loop(Constraints(m_dx, c_Ham, Interval(c_Mom1, c_Mom3)),
+        m_state_new, m_state_diagnostics, EXCLUDE_GHOST_CELLS);
+
+    // Use AMR Interpolator and do lineout data extraction
+    // pass the boundary params so that we can use symmetries
+    AMRInterpolator<Lagrange<2>> interpolator(
+        m_gr_amr, m_p.origin, m_p.dx, m_p.boundary_params, m_p.verbosity);
+
+    // this should fill all ghosts including the boundary ones according
+    // to the conditions set in params.txt
+    interpolator.refresh();
+
+    // restart works from level 0 to highest level, so want this to happen last
+    // on finest level
+    int write_out_level = m_p.max_level;
+    if (m_level == write_out_level)
+    {
+        // AMRReductions for diagnostic variables
+        AMRReductions<VariableType::diagnostic> amr_reductions_diagnostic(
+            m_gr_amr);
+        double L2_Ham = amr_reductions_diagnostic.norm(c_Ham);
+        // double L2_Mom = amr_reductions_diagnostic.norm(Interval(c_Mom1, c_Mom3));
+        double L2_Mom = amr_reductions_diagnostic.norm(c_Mom3);
+
+        // only on rank zero write out the result
+        if (procID() == 0)
+        {
+            pout() << "The initial norm of the constraint vars on restart is "
+                   << L2_Ham << " for the Hamiltonian constraint and " << L2_Mom
+                   << " for the momentum constraints" << endl;
+        }
+
+        // set up the query and execute it
+        int num_points = 3 * m_p.ivN[0];
+        CustomExtraction constraint_extraction(c_Ham, c_Mom3, num_points, m_p.L,
+                                               m_p.center, m_dt, m_time);
+        constraint_extraction.execute_query(
+            &interpolator, m_p.data_path + "constraint_lineout");
+    }
+}
+
 // Calculate RHS during RK4 substeps
 void BinaryBHLevel::specificEvalRHS(GRLevelData &a_soln, GRLevelData &a_rhs,
                                     const double a_time)
@@ -76,6 +155,7 @@ void BinaryBHLevel::specificEvalRHS(GRLevelData &a_soln, GRLevelData &a_rhs,
                            m_p.ccz4_params, m_dx, m_p.sigma, m_p.formulation,
                            m_p.rescale_sigma),
                        a_soln, a_rhs, EXCLUDE_GHOST_CELLS);
+
     }
     else if (m_p.max_spatial_derivative_order == 6)
     {
